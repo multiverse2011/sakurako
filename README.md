@@ -12,7 +12,8 @@ flowchart LR
 ```
 
 Mirakurun 本体にも、他の Mirakurun をリモートチューナーとして登録して束ねる仕組みがあります。[Mirakurun 公式ドキュメント](https://github.com/Chinachu/Mirakurun/blob/master/doc/Mirakuruns.md)
-Sakurako では複数の地域を混在させることを念頭に実装しています。
+
+Sakurako では複数の地域を混在させることを目的に実装しています。
 
 > [!WARNING]
 > Sakurako には認証機能がありません。接続できる人は誰でも放送を視聴でき、管理画面で設定やログを閲覧できます。信頼できるネットワーク内でのみ使用し、外部公開しないでください。
