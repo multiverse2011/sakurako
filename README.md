@@ -2,15 +2,21 @@
 
 # Sakurako
 
-複数の [Mirakurun](https://github.com/Chinachu/Mirakurun) を、1 つの接続先にまとめるゲートウェイです。
-地域ごとに設置した Mirakurun のチャンネルや番組表を、同じアプリから利用できます。
+複数の [Mirakurun](https://github.com/Chinachu/Mirakurun) を、1 つの接続先にまとめるゲートウェイです。Mirakurun のチャンネルや番組表を集約し、 Mirakurun から放送ストリームを中継します。
 
 ```mermaid
 flowchart LR
   app[視聴・録画アプリ] --> Sakurako
-  Sakurako --> tokyo[Mirakurun 東京]
-  Sakurako --> osaka[Mirakurun 大阪]
+  Sakurako --> A[Mirakurun A]
+  Sakurako --> B[Mirakurun B]
 ```
+
+Mirakurun 本体にも、他の Mirakurun をリモートチューナーとして登録して束ねる仕組みがあります。[Mirakurun 公式ドキュメント](https://github.com/Chinachu/Mirakurun/blob/master/doc/Mirakuruns.md)
+
+Sakurako では複数の地域を混在させることを目的に実装しています。
+
+> [!WARNING]
+> Sakurako には認証機能がありません。接続できる人は誰でも放送を視聴でき、管理画面で設定やログを閲覧できます。信頼できるネットワーク内でのみ使用し、外部公開しないでください。
 
 ## 必要なもの
 
@@ -24,8 +30,8 @@ flowchart LR
 ```json
 {
   "backends": [
-    {"id": "tokyo", "url": "http://192.168.1.10:40772/api"},
-    {"id": "osaka", "url": "http://192.168.2.10:40772/api"}
+    {"id": "a", "url": "http://192.168.1.10:40772/api"},
+    {"id": "b", "url": "http://192.168.2.10:40772/api"}
   ]
 }
 ```
@@ -63,7 +69,7 @@ docker compose up -d
 
 Linux の Docker で `host.docker.internal` を使うには、compose に `extra_hosts: ["host.docker.internal:host-gateway"]` が必要です。同じホストの Mirakurun を `localhost` で指定すると、コンテナ自身を指すため接続できません。
 
-LAN の別の PC から管理画面を開く場合は、`ports` の `127.0.0.1:` を外してください。ただし Sakurako には認証がなく、外すと管理画面と API（配信を含む）が LAN 全体に開きます。また Docker が公開したポートは ufw などホストのファイアウォールを通らないため、信頼できる LAN でだけ外してください。
+信頼できる LAN の別の PC から使う場合は、`ports` の `127.0.0.1` をホストの LAN 側 IP アドレスに変更してください。管理画面と API（配信を含む）の両方に、そのアドレスへ到達できる端末から接続できます。Docker が公開したポートは ufw のルールを迂回する場合があります。
 
 Runtime の Environment は、目印（`/.dockerenv` など）のある Docker / Podman / Kubernetes だけを判定します。それ以外のコンテナで動かした場合も Native と表示されます。
 
