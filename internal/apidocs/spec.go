@@ -324,7 +324,7 @@ var responseDescriptions = map[string]string{
 	"404": "Not found or unsupported endpoint",
 	"409": "Service identity conflict",
 	"502": "Upstream refused the stream",
-	"503": "No healthy source could start the stream",
+	"503": "No eligible source could start the stream",
 }
 
 // tunerResponseOverrides replaces the shared texts that do not fit /api/tuners.

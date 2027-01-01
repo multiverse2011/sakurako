@@ -610,7 +610,7 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/Error"
-          "description": "No healthy source could start the stream"
+          "description": "No eligible source could start the stream"
       "summary": "Stream a channel"
       "tags":
         - "Streaming"
@@ -666,7 +666,7 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/Error"
-          "description": "No healthy source could start the stream"
+          "description": "No eligible source could start the stream"
       "summary": "Check channel stream eligibility (headers only)"
       "tags":
         - "Streaming"
@@ -1235,7 +1235,7 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/Error"
-          "description": "No healthy source could start the stream"
+          "description": "No eligible source could start the stream"
       "summary": "Stream a service"
       "tags":
         - "Streaming"
@@ -1293,7 +1293,7 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/Error"
-          "description": "No healthy source could start the stream"
+          "description": "No eligible source could start the stream"
       "summary": "Check stream eligibility (headers only)"
       "tags":
         - "Streaming"

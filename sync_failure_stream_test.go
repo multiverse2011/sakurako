@@ -47,8 +47,17 @@ func streamStatus(t *testing.T, method, url string) int {
 // wantStream checks that HEAD and GET agree on one status.
 func wantStream(t *testing.T, g *Gateway, url string, status int) {
 	t.Helper()
+	wantStreamWithin(t, g, url, status, time.Now().Add(time.Hour))
+}
+
+// wantStreamWithin is wantStream for a result that depends on a cooldown.
+func wantStreamWithin(t *testing.T, g *Gateway, url string, status int, until time.Time) {
+	t.Helper()
 	for _, method := range []string{"HEAD", "GET"} {
-		if got := streamStatus(t, method, url); got != status {
+		withinCooldown(t, until, "before the "+method+" request")
+		got := streamStatus(t, method, url)
+		withinCooldown(t, until, "after the "+method+" response")
+		if got != status {
 			t.Fatalf("%s %s: HTTP %d, want %d", method, url, got, status)
 		}
 	}
@@ -112,7 +121,16 @@ func TestSyncFailedSourceRespectsKeyCooldown(t *testing.T) {
 			a.mu.Lock()
 			a.streamStatus = 0
 			a.mu.Unlock()
-			wantStream(t, g, url, 503)
+			var until time.Time
+			g.mu.RLock()
+			for _, v := range g.backends[0].blockedServices {
+				until = v
+			}
+			for _, v := range g.backends[0].blockedChannels {
+				until = v
+			}
+			g.mu.RUnlock()
+			wantStreamWithin(t, g, url, 503, until)
 			if got := a.streamCalls.Load(); got != 1 {
 				t.Fatalf("upstream calls = %d, want only the first attempt", got)
 			}
@@ -153,7 +171,10 @@ func TestRescueTriesHealthySourceFirst(t *testing.T) {
 	g.backends[0].healthy = false
 	g.mu.Unlock()
 	g.block(1, 1000101, false, "test")
-	wantStream(t, g, streamURL(s.URL, 1000101), 200)
+	g.mu.RLock()
+	until := g.backends[1].blockedUntil
+	g.mu.RUnlock()
+	wantStreamWithin(t, g, streamURL(s.URL, 1000101), 200, until)
 	if a.streamCalls.Load() != 0 || b.streamCalls.Load() != 1 {
 		t.Fatalf("upstream calls = %d/%d, want 0/1", a.streamCalls.Load(), b.streamCalls.Load())
 	}

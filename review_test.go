@@ -259,7 +259,7 @@ func TestCooldownScopeAndHEAD(t *testing.T) {
 		t.Fatal("service-only cooldown must not affect other services")
 	}
 	// A service cooldown is respected even when it is the only candidate; the
-	// rescue covers whole-backend cooldowns only.
+	// rescue covers whole-backend cooldowns and failed syncs only.
 	withinCooldown(t, svcUntil, "before the HEAD request")
 	status := head()
 	withinCooldown(t, svcUntil, "after the HEAD response headers")

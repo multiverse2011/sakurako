@@ -360,7 +360,7 @@ func TestCoolingSourceIsNotTriedWhileAnotherIsUsable(t *testing.T) {
 }
 
 // A service cooldown (a tuner shortage, for example) is not rescued even when it
-// is the only candidate; only a whole-backend cooldown is.
+// is the only candidate; only a whole-backend cooldown or a failed sync is.
 func TestServiceCooldownIsNotRescued(t *testing.T) {
 	a := newFake(t, 10, "only")
 	g, s := gateway(t, a)

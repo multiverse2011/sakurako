@@ -444,7 +444,7 @@ func (g *Gateway) stream(w http.ResponseWriter, r *http.Request, id int64, sourc
 		return
 	}
 	if r.Method == "HEAD" {
-		// HEAD allocates no tuner, but must not claim a candidate when every source is down.
+		// HEAD allocates no tuner, but must not claim a candidate when no source is eligible.
 		g.mu.RLock()
 		candidates, _ := g.attemptSources(sources, streamKey{id: id}, time.Now())
 		g.mu.RUnlock()
