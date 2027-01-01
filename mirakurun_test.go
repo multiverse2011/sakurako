@@ -322,13 +322,12 @@ func TestSharedChannelNameUsesPriorityNotHealth(t *testing.T) {
 	a.down = true
 	a.mu.Unlock()
 	g.Sync(context.Background())
-	req, _ := http.NewRequest("HEAD", s.URL+"/api/channels/GR/27/stream", nil)
-	resp, err := testClient.Do(req)
+	resp, err := testClient.Get(s.URL + "/api/channels/GR/27/stream")
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 503 {
+	if resp.StatusCode != 503 || b.streamCalls.Load() != 0 {
 		t.Fatalf("fell over to another broadcast: %d", resp.StatusCode)
 	}
 }
@@ -412,8 +411,7 @@ func TestSameDomainChannelNameDifferentNetworkIdConflicts(t *testing.T) {
 	a.mu.Unlock()
 	g.Sync(context.Background())
 
-	req, _ := http.NewRequest("HEAD", s.URL+"/api/channels/GR/27/stream", nil)
-	resp, err := testClient.Do(req)
+	resp, err := testClient.Get(s.URL + "/api/channels/GR/27/stream")
 	if err != nil {
 		t.Fatal(err)
 	}

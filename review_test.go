@@ -282,9 +282,14 @@ func TestCooldownScopeAndHEAD(t *testing.T) {
 		t.Fatalf("HEAD disagreed with the attempt decision: %d", status)
 	}
 
+	// So is a backend whose last sync failed, unless the service is cooling down.
 	changeBackend(g, 0, func(b *backend) { b.healthy = false })
+	if status = head(); status != 200 {
+		t.Fatalf("HEAD refused the only source after a failed sync: %d", status)
+	}
+	g.block(0, 1000101, true, "test")
 	if status = head(); status != 503 {
-		t.Fatalf("HEAD claimed a candidate while unhealthy: %d", status)
+		t.Fatalf("HEAD claimed a candidate during the service cooldown: %d", status)
 	}
 }
 
