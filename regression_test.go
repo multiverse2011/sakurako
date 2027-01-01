@@ -360,7 +360,7 @@ func TestCoolingSourceIsNotTriedWhileAnotherIsUsable(t *testing.T) {
 }
 
 // A service cooldown (a tuner shortage, for example) is not rescued even when it
-// is the only candidate; only a whole-backend cooldown is.
+// is the only candidate; only a whole-backend cooldown or a failed sync is.
 func TestServiceCooldownIsNotRescued(t *testing.T) {
 	a := newFake(t, 10, "only")
 	g, s := gateway(t, a)
@@ -498,8 +498,8 @@ func TestCoolingSourceRecoveredMidRequestIsTried(t *testing.T) {
 	waitCancel(t, b)
 }
 
-// attemptSources prefers sources outside their cooldowns and falls back to healthy
-// sources that are only cooling as a whole backend when there are no others.
+// attemptSources prefers usable sources and falls back to sources that are cooling
+// as a whole backend or failed their last sync when there are no others.
 func TestAttemptSourcesSelection(t *testing.T) {
 	g, _ := gateway(t, newFake(t, 10, "A"), newFake(t, 10, "B"), newFake(t, 10, "C"))
 	sources := []source{{backend: 0}, {backend: 1}, {backend: 2}}
@@ -545,9 +545,17 @@ func TestAttemptSourcesSelection(t *testing.T) {
 		b.blockedServices = map[int64]time.Time{key.id: now.Add(time.Second)}
 	})
 	want(now, []int{0, 2}, true)
-	// An unhealthy source is never a candidate, even as a rescue.
+	// A source whose last sync failed is rescued while its catalog is fresh.
 	edit(0, func(b *backend) { b.healthy = false })
-	want(now, []int{2}, true)
+	want(now, []int{0, 2}, true)
+	// It is not a candidate once another source is usable.
+	edit(2, func(b *backend) { b.blockedUntil = time.Time{} })
+	want(now, []int{2}, false)
+	// An expired or never synced source is never a candidate, even as a rescue.
+	edit(2, func(b *backend) { b.updated = time.Time{} })
+	want(now, []int{0}, true)
+	edit(0, func(b *backend) { b.updated = now.Add(-2 * time.Minute) })
+	want(now, []int{}, false)
 }
 
 func TestSameDomainDifferentChannelTypeConflicts(t *testing.T) {

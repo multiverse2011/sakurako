@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -443,7 +444,7 @@ func (g *Gateway) stream(w http.ResponseWriter, r *http.Request, id int64, sourc
 		return
 	}
 	if r.Method == "HEAD" {
-		// HEAD allocates no tuner, but must not claim a candidate when every source is down.
+		// HEAD allocates no tuner, but must not claim a candidate when no source is eligible.
 		g.mu.RLock()
 		candidates, _ := g.attemptSources(sources, streamKey{id: id}, time.Now())
 		g.mu.RUnlock()
@@ -487,6 +488,11 @@ func (g *Gateway) upstreamStream(w *sharedStream, r *http.Request, sources []sou
 	// last one fails mid-request.
 	g.mu.RLock()
 	_, rescue := g.attemptSources(sources, w.key, time.Now())
+	if rescue {
+		// The catalog's order can predate a sync result committed since it was built.
+		sources = slices.Clone(sources)
+		g.sortSources(sources)
+	}
 	g.mu.RUnlock()
 	for _, s := range sources {
 		if r.Context().Err() != nil {
@@ -496,12 +502,7 @@ func (g *Gateway) upstreamStream(w *sharedStream, r *http.Request, sources []sou
 		// unhealthy at the start may have recovered while an earlier source was tried.
 		g.mu.RLock()
 		now := time.Now()
-		ok := g.usable(s.backend, w.key, now)
-		if !ok && rescue {
-			// A rescued source is cooling as a whole backend by design; its service
-			// or channel cooldown is still respected.
-			ok = g.catalogHealthy(s.backend, now) && !g.keyCooling(s.backend, w.key, now)
-		}
+		ok := g.usable(s.backend, w.key, now) || rescue && g.rescuable(s.backend, w.key, now)
 		g.mu.RUnlock()
 		if !ok {
 			continue
@@ -640,18 +641,19 @@ func (g *Gateway) upstreamStream(w *sharedStream, r *http.Request, sources []sou
 }
 
 // usable reports whether a source is healthy and outside all of its cooldowns.
-// This is the normal candidate test; attemptSources may still try a source that
-// is only cooling down as a whole backend when nothing else is available. Called
-// under mu.
+// This is the normal candidate test; attemptSources may still try a rescuable
+// source when nothing else is available. Called under mu.
 func (g *Gateway) usable(index int, key streamKey, now time.Time) bool {
-	return g.catalogHealthy(index, now) && !g.backendCooling(index, now) && !g.keyCooling(index, key, now)
+	return g.rescuable(index, key, now) && g.backends[index].healthy && !g.backendCooling(index, now)
 }
 
-// catalogHealthy reports whether a source's catalog is fresh and healthy enough
-// to stream from. Called under mu.
-func (g *Gateway) catalogHealthy(index int, now time.Time) bool {
-	_, healthy := g.backends[index].status(now, time.Duration(g.config.MaxStaleSeconds)*time.Second)
-	return healthy
+// rescuable reports whether a source may be tried when no source is usable: its
+// catalog is fresh, even if the last sync failed, and this service or channel is
+// not cooling down. A failed sync does not mean the tuners are unavailable.
+// Called under mu.
+func (g *Gateway) rescuable(index int, key streamKey, now time.Time) bool {
+	fresh, _ := g.backends[index].status(now, time.Duration(g.config.MaxStaleSeconds)*time.Second)
+	return fresh && !g.keyCooling(index, key, now)
 }
 
 // backendCooling reports whether the whole backend is cooling down after a failed
@@ -671,27 +673,26 @@ func (g *Gateway) keyCooling(index int, key streamKey, now time.Time) bool {
 }
 
 // attemptSources picks the sources a stream request may try and reports whether
-// they are cooling as a whole backend (rescue attempts). Normally it returns the
-// sources outside all of their cooldowns; when there are none, it returns the
-// healthy sources whose only cooldown is the backend-wide one, so a sole upstream
-// that recovered is not locked out for the whole cooldown window. A service or
-// channel cooldown (a tuner shortage, for example) is kept even then, and an
-// unhealthy source (stale or failed catalog) is never returned. Called under mu.
+// they are rescue attempts. Normally it returns the usable sources; when there
+// are none, it returns the sources that are only cooling as a whole backend or
+// whose last sync failed, so a sole upstream that can still tune is not locked
+// out. A service or channel cooldown (a tuner shortage, for example) is kept even
+// then, and a source with an expired or missing catalog is never returned. Called
+// under mu.
 func (g *Gateway) attemptSources(sources []source, key streamKey, now time.Time) ([]source, bool) {
-	var ready, cooling []source
+	var ready, rescued []source
 	for _, s := range sources {
 		switch {
-		case !g.catalogHealthy(s.backend, now):
 		case g.usable(s.backend, key, now):
 			ready = append(ready, s)
-		case g.backendCooling(s.backend, now) && !g.keyCooling(s.backend, key, now):
-			cooling = append(cooling, s)
+		case g.rescuable(s.backend, key, now):
+			rescued = append(rescued, s)
 		}
 	}
 	if len(ready) > 0 {
 		return ready, false
 	}
-	return cooling, len(cooling) > 0
+	return rescued, len(rescued) > 0
 }
 
 // blockKey cools a backend (or only one service/channel of it) down for 10 seconds.
